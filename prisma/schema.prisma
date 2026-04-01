@@ -1,0 +1,126 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model Company {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  role        String   // COMPANY_A, COMPANY_B, COMPANY_C
+  createdAt   DateTime @default(now())
+
+  users       User[]
+  bookings    Booking[] @relation("BookingRequester")
+  penalties   Penalty[]
+
+  @@map("companies")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         String   // STAFF, B_ADMIN, C_ADMIN
+  companyId    String
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  company           Company   @relation(fields: [companyId], references: [id])
+  bookingsCreated   Booking[] @relation("BookingCreator")
+  bookingsReviewed  Booking[] @relation("BookingReviewer")
+  penalties         Penalty[]
+  penaltiesLifted   Penalty[] @relation("PenaltyLifter")
+  auditLogs         AuditLog[]
+
+  @@map("users")
+}
+
+model Room {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  capacity    Int
+  description String?
+  amenities   String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  bookings Booking[]
+
+  @@map("rooms")
+}
+
+model Booking {
+  id                 String   @id @default(cuid())
+  roomId             String
+  requesterId        String
+  requesterCompanyId String
+  title              String
+  purpose            String?
+  attendeeCount      Int
+  startTime          DateTime
+  endTime            DateTime
+  status             String   @default("PENDING")
+  reviewerId         String?
+  reviewNote         String?
+  reviewedAt         DateTime?
+  approvalDeadline   DateTime
+  cancelledAt        DateTime?
+  cancelReason       String?
+  checkinDeadline    DateTime?
+  checkedInAt        DateTime?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  room             Room     @relation(fields: [roomId], references: [id])
+  requester        User     @relation("BookingCreator", fields: [requesterId], references: [id])
+  requesterCompany Company  @relation("BookingRequester", fields: [requesterCompanyId], references: [id])
+  reviewer         User?    @relation("BookingReviewer", fields: [reviewerId], references: [id])
+  penalties        Penalty[]
+  auditLogs        AuditLog[]
+
+  @@index([roomId])
+  @@index([requesterCompanyId, status])
+  @@map("bookings")
+}
+
+model Penalty {
+  id            String   @id @default(cuid())
+  type          String   // NO_SHOW, FALSE_REJECTION
+  status        String   @default("ACTIVE") // ACTIVE, EXPIRED, LIFTED
+  userId        String
+  companyId     String
+  bookingId     String?
+  reason        String
+  restrictUntil DateTime?
+  liftedAt      DateTime?
+  liftedById    String?
+  liftReason    String?
+  createdAt     DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id])
+  company   Company  @relation(fields: [companyId], references: [id])
+  liftedBy  User?    @relation("PenaltyLifter", fields: [liftedById], references: [id])
+  booking   Booking? @relation(fields: [bookingId], references: [id])
+
+  @@map("penalties")
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  bookingId String
+  actorId   String?
+  action    String
+  detail    String?
+  createdAt DateTime @default(now())
+
+  booking Booking @relation(fields: [bookingId], references: [id])
+  actor   User?   @relation(fields: [actorId], references: [id])
+
+  @@map("audit_logs")
+}
